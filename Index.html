@@ -1,1 +1,429 @@
-d
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control Cinta Toputure / FitShow</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+            --primary: #3b82f6;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 500px;
+        }
+        .card {
+            background: var(--card);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 16px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        h1, h2 { margin-top: 0; font-size: 1.25rem; }
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 1rem;
+        }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-success { background: var(--success); }
+        .btn-danger { background: var(--danger); }
+        .btn-warning { background: var(--warning); color: #000; }
+        .btn-full { width: 100%; margin-top: 8px; }
+        .status {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.9rem;
+            margin-top: 10px;
+            color: #94a3b8;
+        }
+        .input-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr auto;
+            gap: 8px;
+            align-items: end;
+            margin-bottom: 12px;
+        }
+        label { display: block; font-size: 0.8rem; color: #cbd5e1; margin-bottom: 4px; }
+        input {
+            width: 100%;
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid #475569;
+            background: #0f172a;
+            color: white;
+            box-sizing: border-box;
+        }
+        .interval-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        .interval-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #0f172a;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 6px;
+            border-left: 4px solid var(--primary);
+        }
+        .interval-item.active {
+            border-left-color: var(--success);
+            background: #064e3b;
+        }
+        .live-display {
+            text-align: center;
+            padding: 16px 0;
+        }
+        .big-timer { font-size: 3rem; font-weight: bold; font-variant-numeric: tabular-nums; }
+        .live-stats { display: flex; justify-content: space-around; margin-top: 10px; font-size: 1.1rem; }
+        .saved-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px;
+            background: #0f172a;
+            border-radius: 6px;
+            margin-bottom: 6px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- Conexión Bluetooth -->
+    <div class="card">
+        <h1>🏃 Control Cinta FitShow</h1>
+        <button id="btnConnect" class="btn-full">Conectar Cinta por Bluetooth</button>
+        <div class="status">
+            <span id="statusText">Estado: Desconectado</span>
+            <span id="protocolText">Protocolo: -</span>
+        </div>
+    </div>
+
+    <!-- Panel en Vivo -->
+    <div class="card">
+        <div class="live-display">
+            <div style="font-size: 0.9rem; color: #94a3b8;">Tiempo Restante Intervalo</div>
+            <div id="liveTimer" class="big-timer">00:00</div>
+            <div class="live-stats">
+                <div>Ritmo: <strong id="livePace">- min/km</strong></div>
+                <div>Velocidad: <strong id="liveSpeed">0.0 km/h</strong></div>
+            </div>
+        </div>
+        <div style="display: flex; gap: 8px;">
+            <button id="btnStart" class="btn-success btn-full" disabled>▶ Iniciar Entreno</button>
+            <button id="btnStop" class="btn-danger btn-full" disabled>⏹ Detener</button>
+        </div>
+    </div>
+
+    <!-- Constructor de Intervalos -->
+    <div class="card">
+        <h2>Crear / Editar Intervalos</h2>
+        <div class="input-row">
+            <div>
+                <label>Minutos</label>
+                <input type="number" id="inMin" value="5" min="0" max="120">
+            </div>
+            <div>
+                <label>Segundos</label>
+                <input type="number" id="inSec" value="0" min="0" max="59">
+            </div>
+            <div>
+                <label>Ritmo (min/km)</label>
+                <input type="number" id="inPace" value="6.0" step="0.1" min="2.5" max="20">
+            </div>
+            <button id="btnAdd">+</button>
+        </div>
+        <div style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 10px;">
+            *Ejemplo: 5.5 min/km equivale a 5:30 min/km (10.9 km/h).
+        </div>
+        <ul id="intervalList" class="interval-list"></ul>
+        <div style="display: flex; gap: 8px; margin-top: 12px;">
+            <input type="text" id="workoutName" placeholder="Nombre del entreno (ej. Series 1000m)">
+            <button id="btnSave" class="btn-warning">Guardar</button>
+        </div>
+    </div>
+
+    <!-- Entrenamientos Guardados -->
+    <div class="card">
+        <h2>Entrenamientos Guardados</h2>
+        <div id="savedWorkouts"></div>
+    </div>
+</div>
+
+<script>
+    // UUIDs estándar FTMS (Fitness Machine Service) y FitShow
+    const FTMS_SERVICE = 0x1826;
+    const FTMS_CONTROL_POINT = 0x2AD9;
+    const FITSHOW_SERVICE = 0xFFF0;
+    const FITSHOW_WRITE = 0xFFF2;
+
+    let btDevice = null;
+    let controlChar = null;
+    let activeProtocol = null; // 'FTMS' o 'FITSHOW'
+
+    let intervals = [
+        { seconds: 180, pace: 8.0 }, // 3 min calentamiento a 8 min/km (7.5 km/h)
+        { seconds: 120, pace: 5.5 }  // 2 min fuerte a 5.5 min/km (10.9 km/h)
+    ];
+
+    let workoutTimer = null;
+    let currentIntervalIdx = 0;
+    let remainingSec = 0;
+
+    // Convertir ritmo (min/km en decimal) a velocidad (km/h)
+    function paceToKmh(pace) {
+        return +(60 / pace).toFixed(1);
+    }
+
+    function formatTime(sec) {
+        const m = Math.floor(sec / 60).toString().padStart(2, '0');
+        const s = (sec % 60).toString().padStart(2, '0');
+        return `${m}:${s}`;
+    }
+
+    function formatPace(decimalPace) {
+        const m = Math.floor(decimalPace);
+        const s = Math.round((decimalPace - m) * 60).toString().padStart(2, '0');
+        return `${m}:${s}`;
+    }
+
+    // --- CONEXIÓN BLUETOOTH ---
+    document.getElementById('btnConnect').addEventListener('click', async () => {
+        try {
+            document.getElementById('statusText').innerText = 'Buscando cinta...';
+            btDevice = await navigator.bluetooth.requestDevice({
+                acceptAllDevices: true,
+                optionalServices: [FTMS_SERVICE, FITSHOW_SERVICE]
+            });
+
+            btDevice.addEventListener('gattserverdisconnected', onDisconnected);
+            const server = await btDevice.gatt.connect();
+
+            // Intentar primero protocolo estándar FTMS
+            try {
+                const service = await server.getPrimaryService(FTMS_SERVICE);
+                controlChar = await service.getCharacteristic(FTMS_CONTROL_POINT);
+                activeProtocol = 'FTMS';
+                // Solicitar control (OpCode 0x00)
+                await controlChar.writeValue(new Uint8Array([0x00]));
+            } catch (e) {
+                // Si no tiene FTMS, probar FitShow clásico (0xFFF0)
+                const service = await server.getPrimaryService(FITSHOW_SERVICE);
+                controlChar = await service.getCharacteristic(FITSHOW_WRITE);
+                activeProtocol = 'FITSHOW';
+            }
+
+            document.getElementById('statusText').innerText = `Conectado: ${btDevice.name || 'Cinta'}`;
+            document.getElementById('protocolText').innerText = `Protocolo: ${activeProtocol}`;
+            document.getElementById('btnStart').disabled = false;
+            document.getElementById('btnStop').disabled = false;
+        } catch (err) {
+            console.error(err);
+            document.getElementById('statusText').innerText = 'Error al conectar';
+        }
+    });
+
+    function onDisconnected() {
+        document.getElementById('statusText').innerText = 'Estado: Desconectado';
+        document.getElementById('protocolText').innerText = 'Protocolo: -';
+        document.getElementById('btnStart').disabled = true;
+        document.getElementById('btnStop').disabled = true;
+        stopWorkout();
+    }
+
+    // --- ENVÍO DE COMANDOS A LA CINTA ---
+    async function sendSpeed(kmh) {
+        if (!controlChar) return;
+        try {
+            if (activeProtocol === 'FTMS') {
+                // FTMS Set Target Speed (OpCode 0x02, valor en 0.01 km/h little-endian)
+                const val = Math.round(kmh * 100);
+                const buffer = new Uint8Array([0x02, val & 0xFF, (val >> 8) & 0xFF]);
+                await controlChar.writeValue(buffer);
+            } else if (activeProtocol === 'FITSHOW') {
+                // FitShow Speed Command (0x02, 0x53, 0x02, speed*10, checksum, 0x03)
+                const speedByte = Math.round(kmh * 10);
+                const checksum = 0x53 ^ 0x02 ^ speedByte;
+                const buffer = new Uint8Array([0x02, 0x53, 0x02, speedByte, checksum, 0x03]);
+                await controlChar.writeValue(buffer);
+            }
+        } catch (err) {
+            console.error('Error enviando velocidad:', err);
+        }
+    }
+
+    async function sendStart() {
+        if (!controlChar) return;
+        try {
+            if (activeProtocol === 'FTMS') {
+                await controlChar.writeValue(new Uint8Array([0x07])); // Start / Resume
+            } else if (activeProtocol === 'FITSHOW') {
+                const checksum = 0x53 ^ 0x01;
+                await controlChar.writeValue(new Uint8Array([0x02, 0x53, 0x01, checksum, 0x03]));
+            }
+        } catch (err) { console.error(err); }
+    }
+
+    async function sendStop() {
+        if (!controlChar) return;
+        try {
+            if (activeProtocol === 'FTMS') {
+                await controlChar.writeValue(new Uint8Array([0x08, 0x01])); // Stop
+            } else if (activeProtocol === 'FITSHOW') {
+                const checksum = 0x53 ^ 0x03;
+                await controlChar.writeValue(new Uint8Array([0x02, 0x53, 0x03, checksum, 0x03]));
+            }
+        } catch (err) { console.error(err); }
+    }
+
+    // --- LÓGICA DEL ENTRENAMIENTO ---
+    document.getElementById('btnStart').addEventListener('click', async () => {
+        if (intervals.length === 0) return;
+        currentIntervalIdx = 0;
+        remainingSec = intervals[0].seconds;
+        await sendStart();
+        applyCurrentInterval();
+        
+        if (workoutTimer) clearInterval(workoutTimer);
+        workoutTimer = setInterval(async () => {
+            remainingSec--;
+            if (remainingSec <= 0) {
+                currentIntervalIdx++;
+                if (currentIntervalIdx >= intervals.length) {
+                    stopWorkout();
+                    alert('¡Entrenamiento finalizado!');
+                    return;
+                }
+                remainingSec = intervals[currentIntervalIdx].seconds;
+                applyCurrentInterval();
+            }
+            document.getElementById('liveTimer').innerText = formatTime(remainingSec);
+        }, 1000);
+    });
+
+    document.getElementById('btnStop').addEventListener('click', stopWorkout);
+
+    async function stopWorkout() {
+        if (workoutTimer) clearInterval(workoutTimer);
+        workoutTimer = null;
+        await sendStop();
+        document.getElementById('liveTimer').innerText = '00:00';
+        renderIntervals();
+    }
+
+    async function applyCurrentInterval() {
+        const iv = intervals[currentIntervalIdx];
+        const kmh = paceToKmh(iv.pace);
+        document.getElementById('liveTimer').innerText = formatTime(remainingSec);
+        document.getElementById('livePace').innerText = `${formatPace(iv.pace)} min/km`;
+        document.getElementById('liveSpeed').innerText = `${kmh} km/h`;
+        renderIntervals();
+        await sendSpeed(kmh);
+    }
+
+    // --- GESTIÓN DE LA LISTA Y GUARDADO LOCAL ---
+    function renderIntervals() {
+        const list = document.getElementById('intervalList');
+        list.innerHTML = '';
+        intervals.forEach((iv, idx) => {
+            const li = document.createElement('li');
+            li.className = 'interval-item' + (workoutTimer && idx === currentIntervalIdx ? ' active' : '');
+            li.innerHTML = `
+                <span><strong>#${idx + 1}</strong> · ${formatTime(iv.seconds)} a <strong>${formatPace(iv.pace)} min/km</strong> (${paceToKmh(iv.pace)} km/h)</span>
+                <button onclick="removeInterval(${idx})" style="background:#ef4444; padding:4px 8px; font-size:0.8rem;">✕</button>
+            `;
+            list.appendChild(li);
+        });
+    }
+
+    window.removeInterval = function(idx) {
+        intervals.splice(idx, 1);
+        renderIntervals();
+    };
+
+    document.getElementById('btnAdd').addEventListener('click', () => {
+        const m = parseInt(document.getElementById('inMin').value) || 0;
+        const s = parseInt(document.getElementById('inSec').value) || 0;
+        const p = parseFloat(document.getElementById('inPace').value) || 6.0;
+        const total = m * 60 + s;
+        if (total > 0) {
+            intervals.push({ seconds: total, pace: p });
+            renderIntervals();
+        }
+    });
+
+    function loadSavedList() {
+        const saved = JSON.parse(localStorage.getItem('treadmillWorkouts') || '{}');
+        const container = document.getElementById('savedWorkouts');
+        container.innerHTML = '';
+        Object.keys(saved).forEach(name => {
+            const div = document.createElement('div');
+            div.className = 'saved-item';
+            div.innerHTML = `
+                <span>${name} (${saved[name].length} intervalos)</span>
+                <div style="display:flex; gap:6px;">
+                    <button onclick="loadWorkout('${name}')" style="padding:4px 10px; font-size:0.8rem;">Cargar</button>
+                    <button onclick="deleteWorkout('${name}')" style="background:#ef4444; padding:4px 8px; font-size:0.8rem;">✕</button>
+                </div>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    document.getElementById('btnSave').addEventListener('click', () => {
+        const name = document.getElementById('workoutName').value.trim();
+        if (!name || intervals.length === 0) return;
+        const saved = JSON.parse(localStorage.getItem('treadmillWorkouts') || '{}');
+        saved[name] = intervals;
+        localStorage.setItem('treadmillWorkouts', JSON.stringify(saved));
+        document.getElementById('workoutName').value = '';
+        loadSavedList();
+    });
+
+    window.loadWorkout = function(name) {
+        const saved = JSON.parse(localStorage.getItem('treadmillWorkouts') || '{}');
+        if (saved[name]) {
+            intervals = JSON.parse(JSON.stringify(saved[name]));
+            renderIntervals();
+        }
+    };
+
+    window.deleteWorkout = function(name) {
+        const saved = JSON.parse(localStorage.getItem('treadmillWorkouts') || '{}');
+        delete saved[name];
+        localStorage.setItem('treadmillWorkouts', JSON.stringify(saved));
+        loadSavedList();
+    };
+
+    renderIntervals();
+    loadSavedList();
+</script>
+
+</body>
+</html>
